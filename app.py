@@ -22,6 +22,14 @@ import streamlit as st
 import streamlit.components.v1 as components
 
 DEMO_DIR = Path("demo")
+LIVE_DEMO_HTML = Path("GoldTrace-live-demo1.html")
+
+
+@st.cache_data(show_spinner=False)
+def load_live_demo_html() -> str | None:
+    if not LIVE_DEMO_HTML.exists():
+        return None
+    return LIVE_DEMO_HTML.read_text(encoding="utf-8")
 
 st.set_page_config(
     page_title="GoldTrace — EU Satellite Gold Origin Check",
@@ -606,7 +614,28 @@ else:
 st.title("GoldTrace — Satellite Check of Gold Origin for EU Importers")
 st.caption("CASSINI Hackathon 2026 · Challenge 3: Countering Transnational Crime & Terrorism with Space Data")
 
-tab_hub, tab_map = st.tabs(["🛰️ Hub Analysis & Compliance", "🌍 3D Sudan-to-EU Transit Map"])
+tab_hub, tab_map, tab_demo = st.tabs(
+    ["🛰️ Hub Analysis & Compliance", "🌍 3D Sudan-to-EU Transit Map", "🎬 Interactive 4-Act Live Demo"]
+)
+
+with tab_demo:
+    demo_html = load_live_demo_html()
+    if demo_html is None:
+        st.warning("`GoldTrace-live-demo1.html` not found in the repository root.")
+    else:
+        hc1, hc2 = st.columns([3, 1])
+        hc1.caption(
+            "Self-contained 4-act interactive walkthrough (Locate → Measure → Score → Report) "
+            "powered by our openEO Sentinel-2 L2A measurements (2019–2026). Use **Space** / **P** / **S** / **C** inside the frame."
+        )
+        hc2.download_button(
+            "⬇️ Download Standalone HTML",
+            data=demo_html.encode("utf-8"),
+            file_name="GoldTrace-live-demo.html",
+            mime="text/html",
+            use_container_width=True,
+        )
+        components.html(demo_html, height=820, scrolling=True)
 
 with tab_map:
     st.subheader("Documented Sudan Gold Transit Corridors to Europe (3D Interactive)")

@@ -30,7 +30,8 @@ uv run streamlit run app.py
 
 - `fetch_openeo.py` — Connects to `openeo.dataspace.copernicus.eu` via OIDC, masks clouds using the Sentinel-2 `SCL` band, and downloads median composites (`B02, B03, B04, B08, B11, B12`).
 - `analyze_hub.py` — Performs background-normalized spectral + local texture segmentation, computes exact area in km² (10 m UTM pixels), and exports CSV time series, SWIR frames, 2019-vs-2026 contour overlay, QA grid, and growth chart.
-- `app.py` — Offline-safe Streamlit compliance dashboard with interactive Plotly chart, SWIR comparison layers, and downloadable Markdown/JSON compliance reports.
+- `app.py` — Offline-safe Streamlit compliance dashboard with interactive Plotly chart, SWIR comparison layers, 3D PyDeck transit map, downloadable PDF/Markdown/JSON compliance reports, and embedded 4-act live demo.
+- `GoldTrace-live-demo1.html` — Self-contained 4-act interactive pitch walkthrough (*Locate → Measure → Score → Report*) using the automatic openEO measurements.
 
 ## Attribution & Ethics
 
