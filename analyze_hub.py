@@ -184,6 +184,15 @@ def plot_growth_chart(df: pd.DataFrame, out_path: Path, hub_title: str) -> None:
     roll = df["rolling_3yr_km2"].values
 
     ax.grid(True, linestyle="--", alpha=0.4, color="#94A3B8")
+    if "area_low_km2" in df.columns and "area_high_km2" in df.columns:
+        ax.fill_between(
+            x,
+            df["area_low_km2"].values,
+            df["area_high_km2"].values,
+            color="#93C5FD",
+            alpha=0.32,
+            label="Threshold sensitivity band (±0.08)",
+        )
     ax.plot(x, y, "o-", color="#2563EB", linewidth=1.8, markersize=7, label="Measured hub area (Sentinel-2 L2A)")
     ax.plot(x, roll, "-", color="#DC2626", linewidth=2.8, label="3-year rolling average")
 
@@ -336,6 +345,8 @@ def main() -> int:
     stored_rgb: dict[str, np.ndarray] = {}
     stored_mask: dict[str, np.ndarray] = {}
 
+    hub_short = "Souq Al-Abidiya" if args.hub == "abidiya" else ("Jebel Amer" if args.hub == "jebel_amer" else args.hub)
+
     for tif_path in tif_files:
         label = tif_path.stem
         arr, px_area_km2 = load_tif(tif_path)
@@ -344,7 +355,19 @@ def main() -> int:
             texture_thresh=args.thresh,
             closing_radius=args.closing_radius,
         )
+        mask_low, _ = segment_processing_hub(
+            arr,
+            texture_thresh=args.thresh + 0.08,
+            closing_radius=args.closing_radius,
+        )
+        mask_high, _ = segment_processing_hub(
+            arr,
+            texture_thresh=max(0.5, args.thresh - 0.08),
+            closing_radius=args.closing_radius,
+        )
         area_km2 = float(mask.sum()) * px_area_km2
+        area_low_km2 = float(mask_low.sum()) * px_area_km2
+        area_high_km2 = float(mask_high.sum()) * px_area_km2
         rgb = make_swir_rgb(arr)
 
         stored_rgb[label] = rgb
@@ -356,6 +379,8 @@ def main() -> int:
                 "period": label,
                 "year_float": parse_period_to_float_year(label),
                 "area_km2": round(area_km2, 3),
+                "area_low_km2": round(min(area_low_km2, area_km2), 3),
+                "area_high_km2": round(max(area_high_km2, area_km2), 3),
                 "pixels": int(mask.sum()),
             }
         )
@@ -365,7 +390,7 @@ def main() -> int:
             out_png = args.demo_dir / f"{args.hub}_swir_{label}.png"
             add_attribution(
                 rgb,
-                f"Souq Al-Abidiya ({label}) | Contains modified Copernicus Sentinel data {label[:4]}",
+                f"{hub_short} ({label}) | Contains modified Copernicus Sentinel data {label[:4]}",
             ).save(out_png)
 
     df = pd.DataFrame(rows).sort_values("year_float").reset_index(drop=True)
