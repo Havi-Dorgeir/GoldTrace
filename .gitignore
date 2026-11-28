@@ -12,4 +12,5 @@ data/
 Thumbs.db
 .vscode/
 .idea/
+.vs/
 *.log
