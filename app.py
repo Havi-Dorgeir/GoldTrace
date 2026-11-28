@@ -17,7 +17,6 @@ from pathlib import Path
 from fpdf import FPDF
 import pandas as pd
 import plotly.graph_objects as go
-import pydeck as pdk
 import streamlit as st
 import streamlit.components.v1 as components
 
@@ -397,177 +396,6 @@ def build_compliance_report_pdf(
     return bytes(pdf.output())
 
 
-def render_3d_transit_map() -> None:
-    """Interactive 3D WebGL map (PyDeck) of Sudanese gold hubs and documented transit corridors to Europe."""
-    nodes = pd.DataFrame(
-        [
-            {
-                "name": "Souq Al-Abidiya (River Nile State, Sudan)",
-                "role": "Monitored Processing Hub — HIGH RISK",
-                "detail": "Footprint grew 2.62 -> 5.99 km² (x2.28, 2019-2026). Active mill market.",
-                "lat": 18.270,
-                "lon": 34.011,
-                "color": [239, 68, 68, 235],
-                "radius": 95000,
-            },
-            {
-                "name": "Jebel Amer (North Darfur, Sudan)",
-                "role": "Monitored Site — INCONCLUSIVE (Fading)",
-                "detail": "Dispersed pits; surface signature fading on 10 m Sentinel-2. Does not prove mining stopped.",
-                "lat": 13.998,
-                "lon": 23.628,
-                "color": [245, 158, 11, 225],
-                "radius": 80000,
-            },
-            {
-                "name": "Dubai (UAE)",
-                "role": "Primary Transit Hub",
-                "detail": "99% of Sudan official gold exports in 2024; 56% in 2025 (Bloomberg). 36% of UAE gold exports went to Switzerland in 2025 (SWISSAID).",
-                "lat": 25.205,
-                "lon": 55.271,
-                "color": [251, 191, 36, 225],
-                "radius": 90000,
-            },
-            {
-                "name": "Cairo (Egypt)",
-                "role": "Surging Transit Hub",
-                "detail": "Sudan gold exports to Egypt jumped ~20x in 2025 as routes shifted faster than paperwork (Bloomberg).",
-                "lat": 30.044,
-                "lon": 31.236,
-                "color": [251, 146, 60, 225],
-                "radius": 80000,
-            },
-            {
-                "name": "Zurich (Switzerland)",
-                "role": "European Refining & Entry Hub",
-                "detail": "Major refining destination for UAE gold exports before entering EU supply chains.",
-                "lat": 47.377,
-                "lon": 8.542,
-                "color": [59, 130, 246, 225],
-                "radius": 85000,
-            },
-            {
-                "name": "Brussels (European Union)",
-                "role": "Regulated EU Importers",
-                "detail": "Reg. (EU) 2026/1724 Sudan gold ban (15 July 2026) & Reg. (EU) 2017/821 (>=100 kg/yr due diligence).",
-                "lat": 50.850,
-                "lon": 4.352,
-                "color": [34, 197, 94, 225],
-                "radius": 85000,
-            },
-        ]
-    )
-
-    arcs = pd.DataFrame(
-        [
-            {
-                "name": "Sudan -> UAE (Primary corridor)",
-                "role": "Transit Flow",
-                "detail": "99% (2024) -> 56% (2025) of Sudan official gold exports (Bloomberg)",
-                "src_lon": 34.011,
-                "src_lat": 18.270,
-                "dst_lon": 55.271,
-                "dst_lat": 25.205,
-                "src_color": [239, 68, 68, 220],
-                "dst_color": [251, 191, 36, 220],
-            },
-            {
-                "name": "Sudan -> Egypt (Fast-growing corridor)",
-                "role": "Transit Flow",
-                "detail": "~20x export growth in 2025 (Bloomberg)",
-                "src_lon": 34.011,
-                "src_lat": 18.270,
-                "dst_lon": 31.236,
-                "dst_lat": 30.044,
-                "src_color": [239, 68, 68, 220],
-                "dst_color": [251, 146, 60, 220],
-            },
-            {
-                "name": "UAE -> Switzerland (Refining corridor)",
-                "role": "Transit Flow",
-                "detail": "36% of UAE gold exports went to Switzerland in 2025 (SWISSAID)",
-                "src_lon": 55.271,
-                "src_lat": 25.205,
-                "dst_lon": 8.542,
-                "dst_lat": 47.377,
-                "src_color": [251, 191, 36, 210],
-                "dst_color": [59, 130, 246, 210],
-            },
-            {
-                "name": "Egypt -> Switzerland / Europe",
-                "role": "Secondary Transit Flow",
-                "detail": "Alternative northern transit path after 2025 route shift",
-                "src_lon": 31.236,
-                "src_lat": 30.044,
-                "dst_lon": 8.542,
-                "dst_lat": 47.377,
-                "src_color": [251, 146, 60, 180],
-                "dst_color": [59, 130, 246, 180],
-            },
-            {
-                "name": "Switzerland -> EU Market",
-                "role": "EU Import Stage",
-                "detail": "EU importers carry sanctions, customs & reputational risk under Reg. (EU) 2026/1724",
-                "src_lon": 8.542,
-                "src_lat": 47.377,
-                "dst_lon": 4.352,
-                "dst_lat": 50.850,
-                "src_color": [59, 130, 246, 220],
-                "dst_color": [34, 197, 94, 220],
-            },
-        ]
-    )
-
-    scatter_layer = pdk.Layer(
-        "ScatterplotLayer",
-        data=nodes,
-        get_position="[lon, lat]",
-        get_fill_color="color",
-        get_radius="radius",
-        pickable=True,
-        stroked=True,
-        get_line_color=[255, 255, 255, 180],
-        line_width_min_pixels=1.5,
-    )
-
-    arc_layer = pdk.Layer(
-        "ArcLayer",
-        data=arcs,
-        get_source_position="[src_lon, src_lat]",
-        get_target_position="[dst_lon, dst_lat]",
-        get_source_color="src_color",
-        get_target_color="dst_color",
-        get_width=4,
-        get_tilt=12,
-        pickable=True,
-    )
-
-    view_state = pdk.ViewState(
-        latitude=32.5,
-        longitude=28.0,
-        zoom=2.7,
-        pitch=42,
-        bearing=-8,
-    )
-
-    deck = pdk.Deck(
-        map_style="https://basemaps.cartocdn.com/gl/dark-matter-gl-style/style.json",
-        initial_view_state=view_state,
-        layers=[arc_layer, scatter_layer],
-        tooltip={
-            "html": "<b>{name}</b><br/><i>{role}</i><br/>{detail}",
-            "style": {
-                "backgroundColor": "#0F172A",
-                "color": "#F8FAFC",
-                "fontSize": "12px",
-                "maxWidth": "300px",
-                "borderRadius": "6px",
-            },
-        },
-    )
-    st.pydeck_chart(deck, use_container_width=True)
-
-
 # ---------------- Sidebar ----------------
 st.sidebar.title("🛰️ GoldTrace")
 st.sidebar.caption("We check the ground, not the paperwork.")
@@ -614,8 +442,8 @@ else:
 st.title("GoldTrace — Satellite Check of Gold Origin for EU Importers")
 st.caption("CASSINI Hackathon 2026 · Challenge 3: Countering Transnational Crime & Terrorism with Space Data")
 
-tab_hub, tab_map, tab_demo = st.tabs(
-    ["🛰️ Hub Analysis & Compliance", "🌍 3D Sudan-to-EU Transit Map", "🎬 Interactive 4-Act Live Demo"]
+tab_hub, tab_demo = st.tabs(
+    ["🛰️ Hub Analysis & Compliance", "🎬 Interactive 4-Act Live Demo"]
 )
 
 with tab_demo:
@@ -636,18 +464,6 @@ with tab_demo:
             use_container_width=True,
         )
         components.html(demo_html, height=820, scrolling=True)
-
-with tab_map:
-    st.subheader("Documented Sudan Gold Transit Corridors to Europe (3D Interactive)")
-    st.caption(
-        "Hover over any hub or arc for verified trade figures (Bloomberg, SWISSAID, Council Reg. (EU) 2026/1724). "
-        "Drag to rotate, scroll to zoom."
-    )
-    render_3d_transit_map()
-    m1, m2, m3 = st.columns(3)
-    m1.info("**Sudan → UAE (Dubai):** 99% of official exports in 2024 → 56% in 2025 (Bloomberg)")
-    m2.warning("**Sudan → Egypt:** Exports jumped **~20×** in 2025 as routes shifted faster than paperwork")
-    m3.success("**UAE → Switzerland → EU:** 36% of UAE gold exports went to Switzerland in 2025 (SWISSAID)")
 
 with tab_hub:
     if "Jebel Amer" in hub_choice:
