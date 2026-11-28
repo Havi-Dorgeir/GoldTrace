@@ -214,10 +214,16 @@ def plot_growth_chart(df: pd.DataFrame, out_path: Path, hub_title: str) -> None:
         va="bottom",
     )
 
+    is_yearly = all(re.match(r"^\d{4}$", p) for p in df["period"])
     ax.set_title(f"{hub_title} — Automatic Footprint Growth (2019–2026)", fontsize=13, fontweight="bold", color="#0F172A", pad=12)
     ax.set_ylabel("Processing Hub Area (km²)", fontsize=10.5, fontweight="bold", color="#334155")
-    ax.set_xlabel("Year (November dry-season composite)", fontsize=10.5, fontweight="bold", color="#334155")
-    if all(re.match(r"^\d{4}$", p) for p in df["period"]):
+    ax.set_xlabel(
+        "Year (November dry-season composite)" if is_yearly else "Year (Quarterly cloud-masked median composites)",
+        fontsize=10.5,
+        fontweight="bold",
+        color="#334155",
+    )
+    if is_yearly:
         ax.set_xticks(x)
         ax.set_xticklabels(df["period"].tolist(), fontsize=9.5)
     ax.set_ylim(bottom=0, top=max(y) * 1.22)
