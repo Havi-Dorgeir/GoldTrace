@@ -1,4 +1,4 @@
-# GoldTrace — Satellite Check of Gold Origin for EU Importers
+# GoldTrace — Satellite Risk Signal on Gold Origin for EU Importers
 
 **CASSINI Hackathon 2026 · Challenge 3 — Countering transnational crime and terrorism with space data**
 

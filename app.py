@@ -79,7 +79,10 @@ def load_series(hub: str, mode: str) -> pd.DataFrame | None:
     csv_path = DEMO_DIR / f"{hub}_area_{mode}.csv"
     if not csv_path.exists():
         return None
-    return pd.read_csv(csv_path)
+    df = pd.read_csv(csv_path)
+    window = 3 if mode == "yearly" else 12
+    df["rolling_3yr_km2"] = df["area_km2"].rolling(window, min_periods=window).mean()
+    return df
 
 
 def encode_image_b64(path: Path) -> str:
@@ -226,15 +229,18 @@ def build_compliance_report_md(
     start_row = df.iloc[0]
     end_row = df.iloc[-1]
     growth_x = end_row["area_km2"] / max(start_row["area_km2"], 1e-6)
-    roll_growth_x = end_row["rolling_3yr_km2"] / max(start_row["rolling_3yr_km2"], 1e-6)
+    roll_start = float(df["rolling_3yr_km2"].dropna().iloc[0])
+    roll_end = float(df["rolling_3yr_km2"].dropna().iloc[-1])
+    roll_growth_x = roll_end / max(roll_start, 1e-6)
 
     table_lines = [
         "| Period | Measured Area (km²) | 3-Year Rolling Avg (km²) | Growth vs Start |",
         "|---|---:|---:|---:|",
     ]
     for _, r in df.iterrows():
+        roll_str = f"{r['rolling_3yr_km2']:.2f}" if pd.notna(r["rolling_3yr_km2"]) else "—"
         table_lines.append(
-            f"| {r['period']} | {r['area_km2']:.2f} | {r['rolling_3yr_km2']:.2f} | x{r['growth_vs_start_x']:.2f} |"
+            f"| {r['period']} | {r['area_km2']:.2f} | {roll_str} | x{r['growth_vs_start_x']:.2f} |"
         )
 
     return f"""# GoldTrace — Pre-Audit Satellite Compliance Signal
@@ -247,7 +253,7 @@ def build_compliance_report_md(
 - **Risk Signal:** **{verdict.upper()} RISK**
 
 ## Executive Summary
-Satellite monitoring using free EU Copernicus Sentinel-2 L2A imagery shows that the gold-milling hub **{hub_name}** expanded from **{start_row['area_km2']:.2f} km²** ({start_row['period']}) to **{end_row['area_km2']:.2f} km²** ({end_row['period']}) — a **{growth_x:.2f}x** increase (3-year rolling average: **{start_row['rolling_3yr_km2']:.2f} -> {end_row['rolling_3yr_km2']:.2f} km²**, **{roll_growth_x:.2f}x**).
+Satellite monitoring using free EU Copernicus Sentinel-2 L2A imagery shows that the gold-milling hub **{hub_name}** expanded from **{start_row['area_km2']:.2f} km²** ({start_row['period']}) to **{end_row['area_km2']:.2f} km²** ({end_row['period']}) — a **{growth_x:.2f}x** increase (3-year rolling average: **{roll_start:.2f} -> {roll_end:.2f} km²**, **{roll_growth_x:.2f}x**).
 
 Activity continued expanding after the outbreak of war in Sudan (April 2023). Because this is a confirmed, large (>=1 km²), active processing hub inside a sanctioned jurisdiction, any gold supply chain linked to this region or its transit hubs requires **enhanced due diligence and independent third-party verification** before import into the EU.
 
@@ -276,7 +282,9 @@ def build_compliance_report_pdf(
     start_row = df.iloc[0]
     end_row = df.iloc[-1]
     growth_x = end_row["area_km2"] / max(start_row["area_km2"], 1e-6)
-    roll_x = end_row["rolling_3yr_km2"] / max(start_row["rolling_3yr_km2"], 1e-6)
+    roll_start = float(df["rolling_3yr_km2"].dropna().iloc[0])
+    roll_end = float(df["rolling_3yr_km2"].dropna().iloc[-1])
+    roll_x = roll_end / max(roll_start, 1e-6)
 
     pdf = FPDF(orientation="P", unit="mm", format="A4")
     pdf.set_auto_page_break(auto=True, margin=14)
@@ -346,7 +354,7 @@ def build_compliance_report_pdf(
     # Embedded Chart + Overlay
     pdf.ln(3)
     pdf.set_font("Helvetica", "B", 11)
-    pdf.cell(0, 7, "3. Satellite Evidence (Copernicus Sentinel-2 L2A, 10 m)", new_x="LMARGIN", new_y="NEXT")
+    pdf.cell(0, 7, "3. Satellite Imagery (Copernicus Sentinel-2 L2A, 10 m)", new_x="LMARGIN", new_y="NEXT")
     y_img = pdf.get_y() + 1
     if overlay_path and overlay_path.exists():
         pdf.image(str(overlay_path), x=14, y=y_img, w=86)
@@ -369,9 +377,10 @@ def build_compliance_report_pdf(
 
     pdf.set_font("Helvetica", "", 8.8)
     for _, r in df.iterrows():
+        roll_pdf = f"{r['rolling_3yr_km2']:.3f}" if pd.notna(r["rolling_3yr_km2"]) else "-"
         pdf.cell(36, 6, str(r["period"]), border=1, align="C")
         pdf.cell(46, 6, f"{r['area_km2']:.3f}", border=1, align="R")
-        pdf.cell(50, 6, f"{r['rolling_3yr_km2']:.3f}", border=1, align="R")
+        pdf.cell(50, 6, roll_pdf, border=1, align="R")
         pdf.cell(34, 6, f"x{r['growth_vs_start_x']:.2f}", border=1, align="R")
         pdf.cell(20, 6, str(r["risk_level"]), border=1, align="C")
         pdf.ln()
@@ -427,9 +436,9 @@ st.sidebar.subheader("EU Importer Check (Reg. 2017/821)")
 transit_route = st.sidebar.selectbox(
     "Supplier Transit Corridor",
     [
-        "Sudan → UAE (Dubai) → Switzerland → EU",
-        "Sudan → Egypt → EU",
-        "Direct / Unverified East Africa Hub → EU",
+        "Sudan → UAE (Dubai) → Switzerland → EU (documented trade flows)",
+        "Sudan → Egypt → ? (route not documented)",
+        "Unknown East Africa hub → EU",
     ],
 )
 shipment_kg = st.sidebar.number_input("Annual Gold Import Volume (kg)", min_value=10, max_value=50000, value=250, step=50)
@@ -439,7 +448,7 @@ else:
     st.sidebar.info("Below 100 kg/yr mandatory threshold; voluntary sanctions screening (Reg. 2026/1724 still applies).")
 
 # ---------------- Main Content ----------------
-st.title("GoldTrace — Satellite Check of Gold Origin for EU Importers")
+st.title("GoldTrace — Satellite Risk Signal on Gold Origin for EU Importers")
 st.caption("CASSINI Hackathon 2026 · Challenge 3: Countering Transnational Crime & Terrorism with Space Data")
 
 tab_hub, tab_demo = st.tabs(
@@ -507,8 +516,8 @@ with tab_hub:
     end_row = df.iloc[-1]
     verdict = str(end_row["risk_level"])
     growth_x = end_row["area_km2"] / max(start_row["area_km2"], 1e-6)
-    roll_start = start_row["rolling_3yr_km2"]
-    roll_end = end_row["rolling_3yr_km2"]
+    roll_start = float(df["rolling_3yr_km2"].dropna().iloc[0])
+    roll_end = float(df["rolling_3yr_km2"].dropna().iloc[-1])
     roll_x = roll_end / max(roll_start, 1e-6)
 
     # KPI Row
@@ -551,7 +560,7 @@ with tab_hub:
         chart_path = DEMO_DIR / "abidiya_area_chart_yearly.png"
 
     with col_img:
-        st.subheader("Satellite Evidence (SWIR Composite: B12, B11, B04)")
+        st.subheader("Satellite Imagery (SWIR Composite: B12, B11, B04)")
         view_mode = st.radio(
             "Visual Layer",
             [
